@@ -1,0 +1,1311 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Invoice & Packing List 產生器</title>
+<link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+<style>
+:root{--blue:#1a56db;--dark:#1e2a47;--gray:#64748b;--light:#f8fafc}
+body{background:#eef2f7;font-family:'Segoe UI',sans-serif;font-size:14px}
+.nav-bar{background:linear-gradient(135deg,#1a56db 0%,#1e429f 100%)}
+.sec-card{background:#fff;border-radius:12px;box-shadow:0 1px 6px rgba(0,0,0,.10);margin-bottom:14px;overflow:hidden}
+.sec-hdr{padding:11px 18px;display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none;border-bottom:1px solid #e5e7eb}
+.sec-hdr h6{margin:0;font-weight:600;color:var(--blue);font-size:14px}
+.sec-hdr .chevron{margin-left:auto;color:#9ca3af;transition:transform .2s}
+.sec-body{padding:18px}
+.form-label{font-size:11.5px;font-weight:600;color:#374151;margin-bottom:3px}
+.form-control,.form-select{font-size:13px}
+.logo-preview{max-height:80px;max-width:200px;border-radius:6px;border:1px solid #e5e7eb}
+.tbl-wrap{overflow-x:auto}
+.items-tbl{font-size:12px;min-width:1050px}
+.items-tbl thead th{background:var(--blue);color:#fff;text-align:center;padding:8px 5px;font-weight:500;white-space:nowrap;vertical-align:middle;border:none}
+.items-tbl tbody td{vertical-align:middle;padding:3px 3px;border-color:#e5e7eb}
+.items-tbl tbody tr:hover{background:#f0f6ff}
+.items-tbl input,.items-tbl select{font-size:12px;padding:3px 5px}
+.total-panel{background:var(--light);border-radius:8px;padding:14px 18px;border-left:4px solid var(--blue)}
+.total-row{display:flex;justify-content:space-between;align-items:center;padding:3px 0}
+.total-row.grand{font-size:17px;font-weight:700;color:var(--blue);border-top:2px solid var(--blue);margin-top:8px;padding-top:8px}
+.pack-stat{text-align:center}
+.pack-stat .val{font-size:18px;font-weight:700;color:var(--blue)}
+.pack-stat .lbl{font-size:11px;color:var(--gray)}
+.btn-export{height:58px;font-size:14px;font-weight:600;border-radius:8px}
+#pdfOutput{position:fixed;left:-9999px;top:0;visibility:hidden;width:794px}
+/* Contact DB */
+.ct-card{border-radius:8px;transition:.15s;cursor:pointer}
+.ct-card:hover{background:#eff6ff;border-color:#93c5fd!important}
+.ct-pick .ct-card:hover{outline:2px solid var(--blue)}
+.ct-mgr .ct-card{cursor:default}
+.ct-mgr .ct-card:hover{background:#f8fafc}
+</style>
+</head>
+<body>
+
+<nav class="navbar nav-bar py-2 sticky-top">
+  <div class="container-xl">
+    <span class="navbar-brand text-white fw-bold fs-6 mb-0">
+      <i class="fa fa-file-invoice me-2"></i>Invoice &amp; Packing List 產生器
+    </span>
+    <div class="d-flex gap-2">
+      <button class="btn btn-outline-light btn-sm" onclick="openAddressBook()"><i class="fa fa-address-book me-1"></i>通訊錄</button>
+      <button class="btn btn-outline-light btn-sm" onclick="saveData(event)"><i class="fa fa-save me-1"></i>儲存</button>
+      <button class="btn btn-outline-light btn-sm" onclick="newDoc()"><i class="fa fa-plus me-1"></i>新建</button>
+    </div>
+  </div>
+</nav>
+
+<div class="container-xl py-3">
+
+  <!-- Company -->
+  <div class="sec-card">
+    <div class="sec-hdr" onclick="toggleSec('co')">
+      <i class="fa fa-building" style="color:var(--blue)"></i><h6>公司設定 Company Settings</h6>
+      <i class="fa fa-chevron-down chevron" id="chv-co"></i>
+    </div>
+    <div id="sec-co" class="sec-body">
+      <div class="row g-3">
+        <div class="col-md-2 text-center">
+          <div class="form-label">Logo</div>
+          <div id="logoWrap" class="mb-2 d-none"><img id="logoImg" class="logo-preview" src="" alt=""></div>
+          <input type="file" id="logoInput" accept="image/*" class="d-none" onchange="handleLogo(event)">
+          <button class="btn btn-outline-primary btn-sm w-100 mb-1" onclick="document.getElementById('logoInput').click()"><i class="fa fa-upload me-1"></i>上傳 Logo</button>
+          <button id="rmLogoBtn" class="btn btn-outline-danger btn-sm w-100 d-none" onclick="removeLogo()">移除</button>
+        </div>
+        <div class="col-md-4">
+          <div class="mb-2"><label class="form-label">公司名稱 *</label><input type="text" class="form-control" id="co_name" placeholder="My Trading Co., Ltd."></div>
+          <div><label class="form-label">地址 Address</label><textarea class="form-control" id="co_addr" rows="3" placeholder="123 Export Rd, Taipei, Taiwan"></textarea></div>
+        </div>
+        <div class="col-md-3">
+          <div class="mb-2"><label class="form-label">電話 Tel</label><input type="text" class="form-control" id="co_tel" placeholder="+886-2-1234-5678"></div>
+          <div class="mb-2"><label class="form-label">Email</label><input type="text" class="form-control" id="co_email" placeholder="sales@company.com"></div>
+          <div><label class="form-label">稅號 Tax ID</label><input type="text" class="form-control" id="co_taxid" placeholder="12345678"></div>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">銀行資訊 Bank Information</label>
+          <textarea class="form-control" id="co_bank" rows="5" placeholder="Bank: XXX Bank&#10;A/C: 123-456-789&#10;Swift: XXXXXXXX&#10;Address: ..."></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Doc Info -->
+  <div class="sec-card">
+    <div class="sec-hdr" onclick="toggleSec('doc')">
+      <i class="fa fa-file-invoice" style="color:var(--blue)"></i><h6>發票資訊 Invoice Information</h6>
+      <i class="fa fa-chevron-down chevron" id="chv-doc"></i>
+    </div>
+    <div id="sec-doc" class="sec-body">
+      <div class="row g-3">
+        <div class="col-md-2"><label class="form-label">Invoice No. *</label><input type="text" class="form-control" id="doc_no" placeholder="INV-2024-001"></div>
+        <div class="col-md-2"><label class="form-label">日期 Date *</label><input type="date" class="form-control" id="doc_date"></div>
+        <div class="col-md-2"><label class="form-label">幣別 Currency</label>
+          <select class="form-select" id="doc_cur"><option>USD</option><option>EUR</option><option>GBP</option><option>JPY</option><option>CNY</option><option>TWD</option><option>HKD</option><option>SGD</option><option>AUD</option></select>
+        </div>
+        <div class="col-md-2"><label class="form-label">付款條件 Payment Terms</label><input type="text" class="form-control" id="doc_payment" placeholder="T/T in advance"></div>
+        <div class="col-md-2"><label class="form-label">貿易條件 Incoterms</label>
+          <select class="form-select" id="doc_inco"><option value="">--</option><option>EXW</option><option>FCA</option><option>FAS</option><option>FOB</option><option>CFR</option><option>CIF</option><option>CPT</option><option>CIP</option><option>DAP</option><option>DPU</option><option>DDP</option></select>
+        </div>
+        <div class="col-md-2"><label class="form-label">原產地 Country of Origin</label><input type="text" class="form-control" id="doc_origin" placeholder="TAIWAN"></div>
+        <!-- 嘜頭改為 textarea -->
+        <div class="col-md-6">
+          <label class="form-label">嘜頭 Marks &amp; Numbers</label>
+          <textarea class="form-control" id="doc_marks" rows="3" placeholder="S/C NO.: XXXX&#10;C/NO.: 1-100&#10;MADE IN TAIWAN"></textarea>
+        </div>
+        <div class="col-md-6"><label class="form-label">備註 Remarks</label><textarea class="form-control" id="doc_remarks" rows="3" placeholder="備注事項..."></textarea></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Parties -->
+  <div class="sec-card">
+    <div class="sec-hdr" onclick="toggleSec('parties')">
+      <i class="fa fa-users" style="color:var(--blue)"></i><h6>買賣雙方 Parties</h6>
+      <i class="fa fa-chevron-down chevron" id="chv-parties"></i>
+    </div>
+    <div id="sec-parties" class="sec-body">
+      <div class="row g-3">
+        <div class="col-md-6">
+          <div class="border rounded p-3">
+            <div class="d-flex align-items-center mb-2 gap-1 flex-wrap">
+              <h6 class="mb-0 fw-bold" style="color:var(--blue)"><i class="fa fa-building me-2"></i>賣方 Seller / Shipper</h6>
+              <div class="ms-auto d-flex gap-1">
+                <button class="btn btn-outline-secondary btn-sm" onclick="copyCoToSeller()"><i class="fa fa-copy me-1"></i>複製公司設定</button>
+                <button class="btn btn-outline-info btn-sm" onclick="openPicker('sel')" title="從資料庫選取"><i class="fa fa-address-book"></i></button>
+                <button class="btn btn-outline-primary btn-sm" onclick="savePartyToDB('sel',event)" title="儲存至資料庫"><i class="fa fa-floppy-disk"></i></button>
+              </div>
+            </div>
+            <div class="mb-2"><label class="form-label">公司名稱</label><input type="text" class="form-control" id="sel_name" placeholder="Seller Co., Ltd."></div>
+            <div class="mb-2"><label class="form-label">地址</label><textarea class="form-control" id="sel_addr" rows="2"></textarea></div>
+            <div><label class="form-label">聯絡</label><input type="text" class="form-control" id="sel_contact" placeholder="Tel / Email"></div>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="border rounded p-3">
+            <div class="d-flex align-items-center mb-2 gap-1">
+              <h6 class="mb-0 fw-bold" style="color:var(--blue)"><i class="fa fa-user-tie me-2"></i>買方 Buyer</h6>
+              <div class="ms-auto d-flex gap-1">
+                <button class="btn btn-outline-info btn-sm" onclick="openPicker('buy')" title="從資料庫選取"><i class="fa fa-address-book"></i></button>
+                <button class="btn btn-outline-primary btn-sm" onclick="savePartyToDB('buy',event)" title="儲存至資料庫"><i class="fa fa-floppy-disk"></i></button>
+              </div>
+            </div>
+            <div class="mb-2"><label class="form-label">公司名稱</label><input type="text" class="form-control" id="buy_name" placeholder="Buyer Co., Ltd."></div>
+            <div class="mb-2"><label class="form-label">地址</label><textarea class="form-control" id="buy_addr" rows="2"></textarea></div>
+            <div><label class="form-label">聯絡</label><input type="text" class="form-control" id="buy_contact" placeholder="Tel / Email / Attn."></div>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="border rounded p-3">
+            <div class="d-flex align-items-center mb-2 gap-1">
+              <h6 class="mb-0 fw-bold" style="color:var(--blue)"><i class="fa fa-ship me-2"></i>受貨方 Consignee</h6>
+              <div class="ms-auto d-flex gap-1">
+                <button class="btn btn-outline-info btn-sm" onclick="openPicker('con')" title="從資料庫選取"><i class="fa fa-address-book"></i></button>
+                <button class="btn btn-outline-primary btn-sm" onclick="savePartyToDB('con',event)" title="儲存至資料庫"><i class="fa fa-floppy-disk"></i></button>
+              </div>
+            </div>
+            <div class="form-check mb-2">
+              <input class="form-check-input" type="checkbox" id="con_same" checked onchange="toggleConsignee()">
+              <label class="form-check-label" for="con_same">同買方 Same as Buyer</label>
+            </div>
+            <div id="conFields" class="d-none">
+              <div class="mb-2"><label class="form-label">公司名稱</label><input type="text" class="form-control" id="con_name"></div>
+              <div class="mb-2"><label class="form-label">地址</label><textarea class="form-control" id="con_addr" rows="2"></textarea></div>
+              <div><label class="form-label">聯絡</label><input type="text" class="form-control" id="con_contact"></div>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="border rounded p-3">
+            <div class="d-flex align-items-center mb-2">
+              <h6 class="mb-0 fw-bold" style="color:var(--blue)"><i class="fa fa-bell me-2"></i>通知方 Notify Party</h6>
+              <div class="ms-auto d-flex gap-1">
+                <button class="btn btn-outline-secondary btn-sm" onclick="copyBuyToNotify()"><i class="fa fa-copy me-1"></i>複製買方</button>
+                <button class="btn btn-outline-info btn-sm" onclick="openPicker('nfy')" title="從資料庫選取"><i class="fa fa-address-book"></i></button>
+                <button class="btn btn-outline-primary btn-sm" onclick="savePartyToDB('nfy',event)" title="儲存至資料庫"><i class="fa fa-floppy-disk"></i></button>
+              </div>
+            </div>
+            <div class="form-check mb-2">
+              <input class="form-check-input" type="checkbox" id="nfy_same" onchange="toggleNotify()">
+              <label class="form-check-label" for="nfy_same">同受貨方 Same as Consignee</label>
+            </div>
+            <div id="nfyFields">
+              <div class="mb-2"><label class="form-label">公司名稱</label><input type="text" class="form-control" id="nfy_name" placeholder="Notify Party Co., Ltd."></div>
+              <div><label class="form-label">地址</label><textarea class="form-control" id="nfy_addr" rows="2"></textarea></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Transport -->
+  <div class="sec-card">
+    <div class="sec-hdr" onclick="toggleSec('tr')">
+      <i class="fa fa-ship" style="color:var(--blue)"></i><h6>運輸資訊 Transport &amp; Shipment</h6>
+      <i class="fa fa-chevron-down chevron" id="chv-tr"></i>
+    </div>
+    <div id="sec-tr" class="sec-body">
+      <!-- Mode Selector -->
+      <div class="d-flex gap-4 mb-3 pb-3 border-bottom flex-wrap">
+        <div class="form-label fw-bold mb-0 me-2 align-self-center">運輸方式：</div>
+        <div class="form-check form-check-inline mb-0">
+          <input class="form-check-input" type="radio" name="trMode" id="trm_sea" value="sea" checked onchange="setTrMode('sea')">
+          <label class="form-check-label fw-semibold" for="trm_sea"><i class="fa fa-ship me-1 text-primary"></i>海運 Sea Freight</label>
+        </div>
+        <div class="form-check form-check-inline mb-0">
+          <input class="form-check-input" type="radio" name="trMode" id="trm_air" value="air" onchange="setTrMode('air')">
+          <label class="form-check-label fw-semibold" for="trm_air"><i class="fa fa-plane me-1 text-primary"></i>空運 Air Freight</label>
+        </div>
+        <div class="form-check form-check-inline mb-0">
+          <input class="form-check-input" type="radio" name="trMode" id="trm_exp" value="express" onchange="setTrMode('express')">
+          <label class="form-check-label fw-semibold" for="trm_exp"><i class="fa fa-box me-1 text-primary"></i>快遞 Express</label>
+        </div>
+      </div>
+      <div class="row g-3">
+        <div class="col-md-4"><label class="form-label" id="lbl_pol">裝貨港 Port of Loading</label><input type="text" class="form-control" id="tr_pol" placeholder="KEELUNG, TAIWAN"></div>
+        <div class="col-md-4"><label class="form-label" id="lbl_pod">卸貨港 Port of Discharge</label><input type="text" class="form-control" id="tr_pod" placeholder="LOS ANGELES, USA"></div>
+        <div class="col-md-4"><label class="form-label">最終目的地 Final Destination</label><input type="text" class="form-control" id="tr_dest" placeholder="NEW YORK, USA"></div>
+        <!-- Vessel (sea / air) -->
+        <div class="col-md-3" id="wrap_vessel"><label class="form-label" id="lbl_vessel">船名/航次 Vessel / Voyage</label><input type="text" class="form-control" id="tr_vessel" placeholder="EVER GIVEN / 123E"></div>
+        <!-- Courier select (express only) -->
+        <div class="col-md-3" id="wrap_courier" style="display:none">
+          <label class="form-label">快遞公司 Courier</label>
+          <select class="form-select" id="tr_courier">
+            <option value="">-- 選擇 --</option>
+            <option>DHL</option><option>FedEx</option><option>UPS</option>
+            <option>TNT</option><option>SF Express (順豐)</option>
+            <option>EMS</option><option>其他 Other</option>
+          </select>
+        </div>
+        <div class="col-md-3"><label class="form-label" id="lbl_bl">提單號 B/L No.</label><input type="text" class="form-control" id="tr_bl" placeholder="COSU1234567890"></div>
+        <!-- Container / Seal (sea only) -->
+        <div class="col-md-3" id="wrap_ctn"><label class="form-label">貨櫃號 Container No.</label><input type="text" class="form-control" id="tr_ctn" placeholder="TEMU1234567"></div>
+        <div class="col-md-3" id="wrap_seal"><label class="form-label">封條號 Seal No.</label><input type="text" class="form-control" id="tr_seal" placeholder="SN123456"></div>
+        <div class="col-md-2"><label class="form-label" id="lbl_etd">ETD</label><input type="date" class="form-control" id="tr_etd"></div>
+        <div class="col-md-2"><label class="form-label" id="lbl_eta">ETA</label><input type="date" class="form-control" id="tr_eta"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Items -->
+  <div class="sec-card">
+    <div class="sec-hdr" style="cursor:default">
+      <i class="fa fa-list" style="color:var(--blue)"></i><h6>貨物明細 Items</h6>
+      <div class="ms-auto d-flex gap-2">
+        <button class="btn btn-primary btn-sm" onclick="addItem()"><i class="fa fa-plus me-1"></i>新增品項</button>
+        <label class="btn btn-outline-success btn-sm mb-0" style="cursor:pointer">
+          <i class="fa fa-file-import me-1"></i>從 Excel/CSV 匯入
+          <input type="file" accept=".xlsx,.xls,.csv" class="d-none" id="importInput" onchange="importItems(event)">
+        </label>
+        <button class="btn btn-outline-secondary btn-sm" onclick="downloadTemplate()"><i class="fa fa-download me-1"></i>範本</button>
+      </div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="table table-bordered items-tbl mb-0">
+        <thead>
+          <tr>
+            <th style="width:36px">#</th>
+            <th style="min-width:180px">品名 Description</th>
+            <th style="width:95px">HS Code</th>
+            <th style="width:68px">數量<br>Qty</th>
+            <th style="width:72px">單位<br>Unit</th>
+            <th style="width:90px">單價<br>Unit Price</th>
+            <th style="width:100px">金額<br>Amount</th>
+            <th style="width:65px">箱數<br>Ctns</th>
+            <th style="width:78px">毛重kg<br>G.W.</th>
+            <th style="width:78px">淨重kg<br>N.W.</th>
+            <th style="width:63px">長cm L</th>
+            <th style="width:63px">寬cm W</th>
+            <th style="width:63px">高cm H</th>
+            <th style="width:72px">體積<br>CBM</th>
+            <th style="width:34px"></th>
+          </tr>
+        </thead>
+        <tbody id="itemsBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Totals -->
+  <div class="row g-3 mb-3">
+    <div class="col-md-5">
+      <div class="sec-card mb-0"><div class="sec-body">
+        <h6 class="fw-bold mb-3"><i class="fa fa-box me-2" style="color:var(--blue)"></i>包裝彙總</h6>
+        <div class="row text-center g-2">
+          <div class="col-3 pack-stat"><div class="val" id="tot_ctns">0</div><div class="lbl">總箱數</div></div>
+          <div class="col-3 pack-stat"><div class="val" id="tot_gw">0.000</div><div class="lbl">毛重 G.W.(kg)</div></div>
+          <div class="col-3 pack-stat"><div class="val" id="tot_nw">0.000</div><div class="lbl">淨重 N.W.(kg)</div></div>
+          <div class="col-3 pack-stat"><div class="val" id="tot_cbm">0.000</div><div class="lbl">體積 CBM</div></div>
+        </div>
+      </div></div>
+    </div>
+    <div class="col-md-7">
+      <div class="sec-card mb-0"><div class="sec-body">
+        <h6 class="fw-bold mb-3"><i class="fa fa-calculator me-2" style="color:var(--blue)"></i>金額彙總</h6>
+        <div class="total-panel">
+          <div class="total-row"><span>小計 Sub-Total</span><span id="tot_sub" class="fw-semibold">USD 0.00</span></div>
+          <div class="total-row"><span>運費 Freight</span><input type="number" class="form-control form-control-sm ms-2 text-end" style="width:110px" id="freight" value="0" oninput="calcTotals()"></div>
+          <div class="total-row"><span>保費 Insurance</span><input type="number" class="form-control form-control-sm ms-2 text-end" style="width:110px" id="insurance" value="0" oninput="calcTotals()"></div>
+          <div class="total-row grand"><span>TOTAL</span><span id="tot_grand">USD 0.00</span></div>
+        </div>
+      </div></div>
+    </div>
+  </div>
+
+  <!-- Export -->
+  <div class="sec-card">
+    <div class="sec-body">
+      <h6 class="fw-bold mb-3"><i class="fa fa-download me-2" style="color:var(--blue)"></i>匯出文件 Export</h6>
+      <div class="row g-2">
+        <div class="col-6 col-md-3"><button id="btnInvPdf" class="btn btn-danger btn-export w-100" onclick="exportInvoicePDF(this)"><i class="fa fa-file-pdf d-block mb-1"></i>Invoice PDF</button></div>
+        <div class="col-6 col-md-3"><button id="btnPkPdf" class="btn btn-warning btn-export w-100" onclick="exportPackingPDF(this)"><i class="fa fa-boxes-stacked d-block mb-1"></i>Packing List PDF</button></div>
+        <div class="col-6 col-md-3"><button class="btn btn-success btn-export w-100" onclick="exportExcel()"><i class="fa fa-file-excel d-block mb-1"></i>Excel (.xlsx)</button></div>
+        <div class="col-6 col-md-3"><button id="btnBothPdf" class="btn btn-info btn-export w-100 text-white" onclick="exportBothPDF(this)"><i class="fa fa-layer-group d-block mb-1"></i>完整 PDF</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Contact Picker / Manager Modal ───────────────── -->
+<div class="modal fade" id="ctModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="fa fa-address-book me-2 text-primary"></i><span id="ctModalTitle">通訊錄</span></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" id="ctModalBody">
+        <div class="mb-3">
+          <input type="text" class="form-control" id="ctSearch" placeholder="🔍 搜尋公司名稱、地址..." oninput="renderContacts()">
+        </div>
+        <div id="ctList"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-primary" onclick="openAddContact()"><i class="fa fa-plus me-1"></i>新增聯絡人</button>
+        <button class="btn btn-secondary" data-bs-dismiss="modal">關閉</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Add / Edit Contact Modal ─────────────────────── -->
+<div class="modal fade" id="ctEditModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="ctEditTitle"><i class="fa fa-user-plus me-2"></i>新增聯絡人</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="ct_id">
+        <div class="mb-3">
+          <label class="form-label fw-bold">公司名稱 Company Name <span class="text-danger">*</span></label>
+          <input type="text" class="form-control" id="ct_name" placeholder="ABC International Co., Ltd.">
+        </div>
+        <div class="mb-3">
+          <label class="form-label fw-bold">地址 Address</label>
+          <textarea class="form-control" id="ct_addr" rows="3" placeholder="123 Main St, City, Country"></textarea>
+        </div>
+        <div class="mb-3">
+          <label class="form-label fw-bold">聯絡資訊 Contact</label>
+          <input type="text" class="form-control" id="ct_contact" placeholder="Tel: +1-234-567-8900 / Email: xxx@company.com">
+        </div>
+        <div class="mb-2">
+          <label class="form-label fw-bold">備註 Note</label>
+          <input type="text" class="form-control" id="ct_note" placeholder="(選填) 例：台灣買方、長期客戶...">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+        <button class="btn btn-primary" onclick="saveContactEdit()"><i class="fa fa-save me-1"></i>儲存</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Hidden PDF render container -->
+<div id="pdfOutput"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+// ── State ──────────────────────────────────────────────
+let items = [];
+let logoDataUrl = null;
+let uid = 1;
+const UNITS = ['PCS','SET','KG','MT','LT','CBM','CTN','ROLL','M','M2','PAIR','LOT','DOZ','BAG','BOX'];
+
+// ── Transport mode config ────────────────────────────────
+const TR_CFG = {
+  sea: {
+    pol:    { label:'裝貨港 Port of Loading',         ph:'KEELUNG, TAIWAN' },
+    pod:    { label:'卸貨港 Port of Discharge',        ph:'LOS ANGELES, USA' },
+    vessel: { label:'船名/航次 Vessel / Voyage',        ph:'EVER GIVEN / 123E', show:true },
+    courier: false,
+    bl:     { label:'提單號 B/L No.',                  ph:'COSU1234567890' },
+    ctn:true, seal:true,
+    etd:'ETD', eta:'ETA',
+    pdfPol:'PORT OF LOADING 裝貨港', pdfPod:'PORT OF DISCHARGE 卸貨港',
+    pdfVessel:'VESSEL / VOYAGE 船名/航次', pdfBl:'B/L NO. 提單號',
+    pdfCtn:'CONTAINER NO. 貨櫃號', pdfSeal:'SEAL NO. 封條號',
+  },
+  air: {
+    pol:    { label:'出發機場 Airport of Departure',   ph:'TPE - Taoyuan Int\'l' },
+    pod:    { label:'目的機場 Airport of Destination', ph:'LAX - Los Angeles' },
+    vessel: { label:'航班號 Flight No.',                ph:'CI 001 / AA 100', show:true },
+    courier: false,
+    bl:     { label:'空運提單 AWB No.',                 ph:'297-1234-5678' },
+    ctn:false, seal:false,
+    etd:'ETD', eta:'ETA',
+    pdfPol:'AIRPORT OF DEPARTURE 出發機場', pdfPod:'AIRPORT OF DESTINATION 目的機場',
+    pdfVessel:'FLIGHT NO. 航班號', pdfBl:'AWB NO. 空運提單',
+    pdfCtn:null, pdfSeal:null,
+  },
+  express: {
+    pol:    { label:'出貨地 Ship From',                ph:'TAIPEI, TAIWAN' },
+    pod:    { label:'目的地 Ship To',                  ph:'NEW YORK, USA' },
+    vessel: { show:false },
+    courier: true,
+    bl:     { label:'追蹤號碼 Tracking No.',           ph:'1234567890' },
+    ctn:false, seal:false,
+    etd:'出貨日 Ship Date', eta:'預計到達 Est. Delivery',
+    pdfPol:'SHIP FROM 出貨地', pdfPod:'SHIP TO 目的地',
+    pdfVessel:'COURIER 快遞公司', pdfBl:'TRACKING NO. 追蹤號碼',
+    pdfCtn:null, pdfSeal:null,
+  }
+};
+
+function setTrMode(mode) {
+  const cfg = TR_CFG[mode] || TR_CFG.sea;
+  const lbl  = id => document.getElementById('lbl_'+id);
+  const inp  = id => document.getElementById('tr_'+id);
+  const show = (id, s) => { const el=document.getElementById('wrap_'+id); if(el) el.style.display=s?'':'none'; };
+  // From/To labels
+  if (lbl('pol') && cfg.pol) { lbl('pol').textContent=cfg.pol.label; inp('pol').placeholder=cfg.pol.ph; }
+  if (lbl('pod') && cfg.pod) { lbl('pod').textContent=cfg.pod.label; inp('pod').placeholder=cfg.pod.ph; }
+  // Vessel or Courier
+  if (cfg.vessel?.show === false) {
+    show('vessel', false);
+  } else if (cfg.vessel) {
+    show('vessel', true);
+    if (lbl('vessel')) lbl('vessel').textContent=cfg.vessel.label;
+    if (inp('vessel')) inp('vessel').placeholder=cfg.vessel.ph;
+  }
+  show('courier', !!cfg.courier);
+  // B/L label
+  if (cfg.bl && lbl('bl')) { lbl('bl').textContent=cfg.bl.label; inp('bl').placeholder=cfg.bl.ph; }
+  // Container / Seal visibility
+  show('ctn', !!cfg.ctn);
+  show('seal', !!cfg.seal);
+  // Date labels
+  if (lbl('etd')) lbl('etd').textContent=cfg.etd;
+  if (lbl('eta')) lbl('eta').textContent=cfg.eta;
+}
+
+// Returns [{label, value}] pairs for PDF ship-info rows
+function trShipRows(tr, doc, forInvoice) {
+  const cfg = TR_CFG[tr.mode || 'sea'] || TR_CFG.sea;
+  const row1 = [
+    [cfg.pdfPol, tr.pol], [cfg.pdfPod, tr.pod],
+    ['FINAL DESTINATION 目的地', tr.dest],
+    ['INCOTERMS', doc.inco],
+    ...(forInvoice ? [['PAYMENT TERMS', doc.payment]] : []),
+  ];
+  const row2 = [[cfg.pdfVessel, tr.vessel], [cfg.pdfBl, tr.bl]];
+  if (cfg.pdfCtn) row2.push([cfg.pdfCtn, tr.ctn]);
+  if (cfg.pdfSeal) row2.push([cfg.pdfSeal, tr.seal]);
+  if (forInvoice) row2.push(['COUNTRY OF ORIGIN 原產地', doc.origin]);
+  else            row2.push([cfg.etd.toUpperCase(), tr.etd]);
+  return { row1, row2 };
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('doc_date').value = today();
+  loadFromLocal();
+  if (!items.length) addItem();
+});
+
+function today() { return new Date().toISOString().slice(0,10); }
+
+// ── Section toggle ──────────────────────────────────────
+function toggleSec(id) {
+  const b = document.getElementById('sec-'+id);
+  const c = document.getElementById('chv-'+id);
+  const hidden = b.style.display === 'none';
+  b.style.display = hidden ? '' : 'none';
+  c.style.transform = hidden ? '' : 'rotate(-90deg)';
+}
+
+// ── Logo ────────────────────────────────────────────────
+function handleLogo(e) {
+  const file = e.target.files[0]; if (!file) return;
+  const r = new FileReader();
+  r.onload = ev => {
+    logoDataUrl = ev.target.result;
+    document.getElementById('logoImg').src = logoDataUrl;
+    document.getElementById('logoWrap').classList.remove('d-none');
+    document.getElementById('rmLogoBtn').classList.remove('d-none');
+  };
+  r.readAsDataURL(file);
+}
+function removeLogo() {
+  logoDataUrl = null;
+  document.getElementById('logoImg').src = '';
+  document.getElementById('logoWrap').classList.add('d-none');
+  document.getElementById('rmLogoBtn').classList.add('d-none');
+  document.getElementById('logoInput').value = '';
+}
+
+// ── Party toggles ────────────────────────────────────────
+function toggleConsignee() {
+  document.getElementById('conFields').classList.toggle('d-none', document.getElementById('con_same').checked);
+}
+function toggleNotify() {
+  document.getElementById('nfyFields').style.display = document.getElementById('nfy_same').checked ? 'none' : '';
+}
+function copyCoToSeller() {
+  g('sel_name', v('co_name')); g('sel_addr', v('co_addr'));
+  g('sel_contact', [v('co_tel'),v('co_email')].filter(Boolean).join(' / '));
+}
+function copyBuyToNotify() {
+  document.getElementById('nfy_same').checked = false;
+  toggleNotify();
+  g('nfy_name', v('buy_name')); g('nfy_addr', v('buy_addr'));
+}
+
+function g(id, val) { const el = document.getElementById(id); if (el) el.value = val||''; }
+function v(id) { return (document.getElementById(id)?.value||'').trim(); }
+function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function fmt2(n) { return (+n||0).toLocaleString('en',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function nl2br(s) { return esc(s).replace(/\n/g,'<br>'); }
+
+// ── Items ───────────────────────────────────────────────
+function addItem(data={}) {
+  const item = {
+    id: uid++,
+    desc:  data.desc||'',  hs: data.hs||'',
+    qty:   +data.qty||0,   unit: data.unit||'PCS',
+    price: +data.price||0, amount:0,
+    ctns:  +data.ctns||0,  gw: +data.gw||0, nw: +data.nw||0,
+    l: +data.l||0, w: +data.w||0, h: +data.h||0, cbm:0
+  };
+  recalc(item);
+  items.push(item);
+  renderItems();
+  calcTotals();
+}
+function removeItem(id) { items=items.filter(i=>i.id!==id); renderItems(); calcTotals(); }
+function onIC(id, field, val) {
+  const it = items.find(i=>i.id===id); if (!it) return;
+  it[field] = ['qty','price','ctns','gw','nw','l','w','h'].includes(field) ? +val||0 : val;
+  recalc(it);
+  document.getElementById('_amt_'+id).textContent = fmt2(it.amount);
+  document.getElementById('_cbm_'+id).textContent = it.cbm.toFixed(4);
+  calcTotals();
+}
+function recalc(it) {
+  it.amount = +(it.qty * it.price).toFixed(4);
+  it.cbm    = +((it.l * it.w * it.h)/1e6 * it.ctns).toFixed(4);
+}
+function renderItems() {
+  const tb = document.getElementById('itemsBody');
+  tb.innerHTML = '';
+  items.forEach((it, idx) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="text-center text-muted">${idx+1}</td>
+      <td><input type="text" class="form-control form-control-sm" value="${esc(it.desc)}" onchange="onIC(${it.id},'desc',this.value)" placeholder="品名/Product description"></td>
+      <td><input type="text" class="form-control form-control-sm" value="${esc(it.hs)}" onchange="onIC(${it.id},'hs',this.value)"></td>
+      <td><input type="number" class="form-control form-control-sm text-end" value="${it.qty}" oninput="onIC(${it.id},'qty',this.value)"></td>
+      <td><select class="form-select form-select-sm" onchange="onIC(${it.id},'unit',this.value)">${UNITS.map(u=>`<option${u===it.unit?' selected':''}>${u}</option>`).join('')}</select></td>
+      <td><input type="number" class="form-control form-control-sm text-end" value="${it.price}" step="0.01" oninput="onIC(${it.id},'price',this.value)"></td>
+      <td class="text-end fw-semibold" id="_amt_${it.id}">${fmt2(it.amount)}</td>
+      <td><input type="number" class="form-control form-control-sm text-center" value="${it.ctns}" oninput="onIC(${it.id},'ctns',this.value)"></td>
+      <td><input type="number" class="form-control form-control-sm text-end" value="${it.gw}" step="0.001" oninput="onIC(${it.id},'gw',this.value)"></td>
+      <td><input type="number" class="form-control form-control-sm text-end" value="${it.nw}" step="0.001" oninput="onIC(${it.id},'nw',this.value)"></td>
+      <td><input type="number" class="form-control form-control-sm text-end" value="${it.l}" step="0.1" oninput="onIC(${it.id},'l',this.value)"></td>
+      <td><input type="number" class="form-control form-control-sm text-end" value="${it.w}" step="0.1" oninput="onIC(${it.id},'w',this.value)"></td>
+      <td><input type="number" class="form-control form-control-sm text-end" value="${it.h}" step="0.1" oninput="onIC(${it.id},'h',this.value)"></td>
+      <td class="text-end" id="_cbm_${it.id}">${it.cbm.toFixed(4)}</td>
+      <td class="text-center"><button class="btn btn-link btn-sm text-danger p-0" onclick="removeItem(${it.id})"><i class="fa fa-trash-can"></i></button></td>`;
+    tb.appendChild(tr);
+  });
+}
+
+// ── Totals ──────────────────────────────────────────────
+function calcTotals() {
+  const cur = v('doc_cur');
+  const freight = +document.getElementById('freight').value||0;
+  const ins     = +document.getElementById('insurance').value||0;
+  const sub  = items.reduce((s,i)=>s+(i.amount||0),0);
+  const grand= sub+freight+ins;
+  document.getElementById('tot_sub').textContent   = `${cur} ${fmt2(sub)}`;
+  document.getElementById('tot_grand').textContent = `${cur} ${fmt2(grand)}`;
+  document.getElementById('tot_ctns').textContent  = items.reduce((s,i)=>s+(i.ctns||0),0).toLocaleString();
+  document.getElementById('tot_gw').textContent    = items.reduce((s,i)=>s+(i.gw||0),0).toFixed(3);
+  document.getElementById('tot_nw').textContent    = items.reduce((s,i)=>s+(i.nw||0),0).toFixed(3);
+  document.getElementById('tot_cbm').textContent   = items.reduce((s,i)=>s+(i.cbm||0),0).toFixed(4);
+}
+
+// ── Import ──────────────────────────────────────────────
+function importItems(e) {
+  const file = e.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const wb = XLSX.read(new Uint8Array(ev.target.result),{type:'array'});
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
+    if (rows.length<2){alert('檔案無資料');return;}
+    const hdrs = rows[0].map(h=>String(h||'').toLowerCase().replace(/[\s\.]/g,''));
+    const col = (...keys)=>{for(const k of keys){const i=hdrs.findIndex(h=>h.includes(k));if(i>=0)return i;}return -1;};
+    const C={
+      desc:col('description','desc','品名','item','product'),
+      hs:col('hs','hscode','稅則'),qty:col('qty','quantity','數量'),
+      unit:col('unit','單位'),price:col('unitprice','price','單價','unitcost'),
+      ctns:col('carton','ctn','箱數','ctns','cartons'),
+      gw:col('grossweight','gw','g','毛重'),nw:col('netweight','nw','n','淨重'),
+      l:col('length','l(','lcm','長'),w:col('width','w(','wcm','寬'),h:col('height','h(','hcm','高'),
+    };
+    items=[]; uid=1;
+    rows.slice(1).forEach(row=>{
+      if(row.every(c=>!c))return;
+      addItem({
+        desc:  C.desc>=0?String(row[C.desc]||''):'',
+        hs:    C.hs>=0?String(row[C.hs]||''):'',
+        qty:   C.qty>=0?row[C.qty]:0, unit:C.unit>=0?String(row[C.unit]||'PCS'):'PCS',
+        price: C.price>=0?row[C.price]:0,ctns:C.ctns>=0?row[C.ctns]:0,
+        gw:    C.gw>=0?row[C.gw]:0,   nw:C.nw>=0?row[C.nw]:0,
+        l:     C.l>=0?row[C.l]:0,     w:C.w>=0?row[C.w]:0,h:C.h>=0?row[C.h]:0,
+      });
+    });
+    e.target.value='';
+  };
+  reader.readAsArrayBuffer(file);
+}
+function downloadTemplate() {
+  const ws = XLSX.utils.aoa_to_sheet([
+    ['Description','HS Code','Qty','Unit','Unit Price','Cartons','G.W.(kg)','N.W.(kg)','L(cm)','W(cm)','H(cm)'],
+    ['Product A - Sample Widget','8471.30',100,'PCS',25.00,5,15.000,12.000,40,30,30],
+    ['Product B - Sample Gadget','8471.41',50,'SET',80.00,5,25.000,20.000,50,40,35],
+  ]);
+  ws['!cols']=[22,12,7,7,10,10,10,10,8,8,8].map(w=>({wch:w}));
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Items');
+  XLSX.writeFile(wb,'invoice_items_template.xlsx');
+}
+
+// ── Collect data ────────────────────────────────────────
+function getData() {
+  const cur     = v('doc_cur');
+  const freight = +document.getElementById('freight').value||0;
+  const ins     = +document.getElementById('insurance').value||0;
+  const sub     = items.reduce((s,i)=>s+(i.amount||0),0);
+  const grand   = sub+freight+ins;
+  const conSame = document.getElementById('con_same').checked;
+  const nfySame = document.getElementById('nfy_same').checked;
+  return {
+    co:{ name:v('co_name'),addr:v('co_addr'),tel:v('co_tel'),email:v('co_email'),taxid:v('co_taxid'),bank:v('co_bank'),logo:logoDataUrl },
+    doc:{ no:v('doc_no'),date:v('doc_date'),cur,payment:v('doc_payment'),inco:v('doc_inco'),origin:v('doc_origin'),marks:v('doc_marks'),remarks:v('doc_remarks') },
+    sel:{ name:v('sel_name'),addr:v('sel_addr'),contact:v('sel_contact') },
+    buy:{ name:v('buy_name'),addr:v('buy_addr'),contact:v('buy_contact') },
+    con: conSame?{name:v('buy_name'),addr:v('buy_addr'),contact:v('buy_contact')}:{name:v('con_name'),addr:v('con_addr'),contact:v('con_contact')},
+    nfy: nfySame
+      ?(conSame?{name:v('buy_name'),addr:v('buy_addr')}:{name:v('con_name'),addr:v('con_addr')})
+      :{name:v('nfy_name'),addr:v('nfy_addr')},
+    tr:(()=>{
+      const mode = document.querySelector('input[name="trMode"]:checked')?.value||'sea';
+      return { mode, pol:v('tr_pol'),pod:v('tr_pod'),dest:v('tr_dest'),
+        vessel: mode==='express' ? v('tr_courier') : v('tr_vessel'),
+        bl:v('tr_bl'),ctn:v('tr_ctn'),seal:v('tr_seal'),etd:v('tr_etd'),eta:v('tr_eta') };
+    })(),
+    items,
+    totals:{ sub, freight, ins, grand,
+      ctns:items.reduce((s,i)=>s+(i.ctns||0),0),
+      gw:items.reduce((s,i)=>s+(i.gw||0),0),
+      nw:items.reduce((s,i)=>s+(i.nw||0),0),
+      cbm:items.reduce((s,i)=>s+(i.cbm||0),0),
+    }
+  };
+}
+
+// ── Number → words ──────────────────────────────────────
+function num2words(n) {
+  const ones=['','ONE','TWO','THREE','FOUR','FIVE','SIX','SEVEN','EIGHT','NINE','TEN','ELEVEN','TWELVE','THIRTEEN','FOURTEEN','FIFTEEN','SIXTEEN','SEVENTEEN','EIGHTEEN','NINETEEN'];
+  const tens=['','','TWENTY','THIRTY','FORTY','FIFTY','SIXTY','SEVENTY','EIGHTY','NINETY'];
+  if(!n||n===0)return'ZERO';
+  function cvt(x){if(!x)return'';if(x<20)return ones[x]+' ';if(x<100)return tens[Math.floor(x/10)]+(x%10?' '+ones[x%10]:'')+' ';return ones[Math.floor(x/100)]+' HUNDRED '+cvt(x%100);}
+  const int=Math.floor(n), dec=Math.round((n-int)*100);
+  let s='';
+  if(int>=1e9)s+=cvt(Math.floor(int/1e9))+'BILLION ';
+  if(int%1e9>=1e6)s+=cvt(Math.floor((int%1e9)/1e6))+'MILLION ';
+  if(int%1e6>=1000)s+=cvt(Math.floor((int%1e6)/1000))+'THOUSAND ';
+  if(int%1000)s+=cvt(int%1000);
+  s=s.trim();
+  if(dec>0)s+=` AND ${String(dec).padStart(2,'0')}/100`;
+  return s.trim()+' ONLY';
+}
+
+// ── PDF Template: shared styles ─────────────────────────
+const FONT = `'Microsoft JhengHei','PingFang TC','Noto Sans TC','Source Han Sans TC',Arial,sans-serif`;
+const CELL = `border:1px solid #333;padding:7px 9px;vertical-align:top;`;
+const HDRS = `font-weight:bold;font-size:9.5px;border-bottom:1px solid #aaa;padding-bottom:4px;margin-bottom:5px;`;
+
+function shipRow(fields) {
+  const present = fields.filter(f=>f[1]);
+  if(!present.length) return '';
+  const w = (100/present.length).toFixed(1)+'%';
+  return `<table style="width:100%;border-collapse:collapse;margin-bottom:6px;table-layout:fixed">
+    <tr>${present.map(([lbl,val])=>`
+      <td style="${CELL}width:${w}">
+        <div style="font-weight:bold;font-size:9px;color:#555;margin-bottom:3px;">${lbl}</div>
+        <div style="font-size:11px;">${esc(val)||'-'}</div>
+      </td>`).join('')}
+    </tr></table>`;
+}
+
+function partyBox(label, name, addr, contact) {
+  return `<td style="${CELL}width:50%">
+    <div style="${HDRS}">${label}</div>
+    <div style="font-weight:bold;font-size:11px;">${esc(name)||'—'}</div>
+    ${addr?`<div style="font-size:10.5px;white-space:pre-line;margin-top:2px;">${esc(addr)}</div>`:''}
+    ${contact?`<div style="font-size:10px;color:#555;margin-top:2px;">${esc(contact)}</div>`:''}
+  </td>`;
+}
+
+// ── Build Invoice HTML ──────────────────────────────────
+function buildInvoiceHTML(d) {
+  const {co,doc,sel,buy,con,nfy,tr,items,totals} = d;
+  const coInfo = [co.addr, [co.tel,co.email].filter(Boolean).join('  '), co.taxid?`Tax ID: ${co.taxid}`:''].filter(Boolean);
+
+  return `<div style="width:794px;min-height:1000px;padding:36px 40px;font-family:${FONT};font-size:11px;color:#111;background:#fff;box-sizing:border-box;">
+
+  <!-- Header -->
+  <table style="width:100%;border-collapse:collapse;border-bottom:2.5px solid #111;padding-bottom:14px;margin-bottom:14px;">
+    <tr>
+      <td style="vertical-align:top;width:55%;">
+        ${co.logo?`<img src="${co.logo}" style="max-height:55px;max-width:140px;margin-bottom:6px;display:block;">`:''}
+        <div style="font-size:16px;font-weight:bold;margin-bottom:3px;">${esc(co.name)||'Company Name'}</div>
+        <div style="font-size:10px;white-space:pre-line;color:#444;">${coInfo.map(esc).join('\n')}</div>
+      </td>
+      <td style="vertical-align:top;text-align:right;width:45%;">
+        <div style="font-size:22px;font-weight:bold;letter-spacing:1px;margin-bottom:8px;">COMMERCIAL INVOICE</div>
+        <table style="margin-left:auto;border-collapse:collapse;font-size:11px;">
+          <tr><td style="font-weight:bold;text-align:right;padding-right:8px;padding-bottom:2px;">Invoice No.:</td><td>${esc(doc.no)||'-'}</td></tr>
+          <tr><td style="font-weight:bold;text-align:right;padding-right:8px;padding-bottom:2px;">Date:</td><td>${esc(doc.date)}</td></tr>
+          <tr><td style="font-weight:bold;text-align:right;padding-right:8px;">Currency:</td><td>${esc(doc.cur)}</td></tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+
+  <!-- Seller / Buyer -->
+  <table style="width:100%;border-collapse:collapse;margin-bottom:6px;">
+    <tr>
+      ${partyBox('SELLER / SHIPPER 賣方',sel.name,sel.addr,sel.contact)}
+      <td style="width:4px;"></td>
+      ${partyBox('BUYER / IMPORTER 買方',buy.name,buy.addr,buy.contact)}
+    </tr>
+  </table>
+
+  <!-- Consignee / Notify -->
+  <table style="width:100%;border-collapse:collapse;margin-bottom:8px;">
+    <tr>
+      ${partyBox('CONSIGNEE 受貨方',con.name,con.addr,con.contact)}
+      <td style="width:4px;"></td>
+      ${partyBox('NOTIFY PARTY 通知方',nfy.name,nfy.addr,'')}
+    </tr>
+  </table>
+
+  ${(({row1,row2})=>shipRow(row1)+shipRow(row2))(trShipRows(tr,doc,true))}
+
+  <!-- Items Table -->
+  <table style="width:100%;border-collapse:collapse;margin-bottom:6px;">
+    <thead>
+      <tr style="border-top:2px solid #111;border-bottom:2px solid #111;">
+        <th style="padding:6px 4px;text-align:center;width:4%;">No.</th>
+        <th style="padding:6px 4px;text-align:left;width:36%;">Description of Goods 品名</th>
+        <th style="padding:6px 4px;text-align:center;width:11%;">HS Code</th>
+        <th style="padding:6px 4px;text-align:right;width:8%;">Qty</th>
+        <th style="padding:6px 4px;text-align:center;width:7%;">Unit</th>
+        <th style="padding:6px 4px;text-align:right;width:14%;">Unit Price<br>(${esc(doc.cur)})</th>
+        <th style="padding:6px 4px;text-align:right;width:14%;">Amount<br>(${esc(doc.cur)})</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${items.map((it,i)=>`<tr style="border-bottom:1px solid #ddd;${i%2?'background:#f8f8f8':''}">
+        <td style="padding:5px 4px;text-align:center;color:#666;">${i+1}</td>
+        <td style="padding:5px 4px;">${nl2br(it.desc)}</td>
+        <td style="padding:5px 4px;text-align:center;">${esc(it.hs)||''}</td>
+        <td style="padding:5px 4px;text-align:right;">${(+it.qty||0).toLocaleString()}</td>
+        <td style="padding:5px 4px;text-align:center;">${esc(it.unit)}</td>
+        <td style="padding:5px 4px;text-align:right;">${fmt2(it.price)}</td>
+        <td style="padding:5px 4px;text-align:right;font-weight:bold;">${fmt2(it.amount)}</td>
+      </tr>`).join('')}
+    </tbody>
+    <tfoot>
+      <tr style="border-top:2px solid #111;">
+        <td colspan="5"></td>
+        <td style="padding:6px 4px;text-align:right;font-weight:bold;border-top:2px solid #111;">Sub-Total:</td>
+        <td style="padding:6px 4px;text-align:right;font-weight:bold;">${fmt2(totals.sub)}</td>
+      </tr>
+      ${totals.freight?`<tr><td colspan="5"></td><td style="padding:4px;text-align:right;">Freight:</td><td style="padding:4px;text-align:right;">${fmt2(totals.freight)}</td></tr>`:''}
+      ${totals.ins?`<tr><td colspan="5"></td><td style="padding:4px;text-align:right;">Insurance:</td><td style="padding:4px;text-align:right;">${fmt2(totals.ins)}</td></tr>`:''}
+      <tr style="border-top:2px solid #111;border-bottom:2px solid #111;">
+        <td colspan="5"></td>
+        <td style="padding:8px 4px;text-align:right;font-weight:bold;font-size:13px;">TOTAL:</td>
+        <td style="padding:8px 4px;text-align:right;font-weight:bold;font-size:13px;">${esc(doc.cur)} ${fmt2(totals.grand)}</td>
+      </tr>
+    </tfoot>
+  </table>
+
+  <!-- Amount in words -->
+  <div style="border:1px solid #bbb;padding:7px 10px;margin-bottom:8px;font-size:10.5px;">
+    <strong>SAY: ${esc(doc.cur)} ${num2words(totals.grand)}</strong>
+  </div>
+
+  ${doc.marks?`<div style="margin-bottom:6px;font-size:10.5px;"><strong>Marks &amp; Numbers / 嘜頭:</strong><div style="white-space:pre-line;margin-top:2px;">${esc(doc.marks)}</div></div>`:''}
+  ${doc.remarks?`<div style="margin-bottom:6px;font-size:10.5px;"><strong>Remarks / 備註:</strong> ${nl2br(doc.remarks)}</div>`:''}
+
+  ${co.bank?`<div style="border:1px solid #bbb;padding:7px 10px;margin-bottom:10px;font-size:10px;">
+    <strong>Bank Information / 銀行資訊:</strong>
+    <div style="white-space:pre-line;margin-top:3px;">${esc(co.bank)}</div>
+  </div>`:''}
+
+  <!-- Signature -->
+  <div style="display:flex;justify-content:space-between;margin-top:16px;">
+    <div style="width:45%;border-top:1px solid #333;padding-top:5px;">
+      <div style="font-size:10px;color:#555;">For and on behalf of</div>
+      <div style="font-weight:bold;">${esc(co.name)}</div>
+    </div>
+    <div style="width:45%;text-align:right;border-top:1px solid #333;padding-top:5px;">
+      <div style="font-size:10px;color:#555;">Authorized Signature &amp; Company Stamp</div>
+      <div style="margin-top:22px;font-size:10px;">Date: ${esc(doc.date)}</div>
+    </div>
+  </div>
+</div>`;
+}
+
+// ── Build Packing List HTML ─────────────────────────────
+function buildPackingHTML(d) {
+  const {co,doc,sel,buy,con,nfy,tr,items,totals} = d;
+  const coInfo = [co.addr, [co.tel,co.email].filter(Boolean).join('  ')].filter(Boolean);
+
+  return `<div style="width:794px;min-height:1000px;padding:36px 40px;font-family:${FONT};font-size:11px;color:#111;background:#fff;box-sizing:border-box;">
+
+  <!-- Header -->
+  <table style="width:100%;border-collapse:collapse;border-bottom:2.5px solid #111;padding-bottom:14px;margin-bottom:14px;">
+    <tr>
+      <td style="vertical-align:top;width:55%;">
+        ${co.logo?`<img src="${co.logo}" style="max-height:55px;max-width:140px;margin-bottom:6px;display:block;">`:''}
+        <div style="font-size:16px;font-weight:bold;margin-bottom:3px;">${esc(co.name)||'Company Name'}</div>
+        <div style="font-size:10px;white-space:pre-line;color:#444;">${coInfo.map(esc).join('\n')}</div>
+      </td>
+      <td style="vertical-align:top;text-align:right;width:45%;">
+        <div style="font-size:22px;font-weight:bold;letter-spacing:1px;margin-bottom:8px;">PACKING LIST</div>
+        <table style="margin-left:auto;border-collapse:collapse;font-size:11px;">
+          <tr><td style="font-weight:bold;text-align:right;padding-right:8px;padding-bottom:2px;">Invoice No.:</td><td>${esc(doc.no)||'-'}</td></tr>
+          <tr><td style="font-weight:bold;text-align:right;padding-right:8px;padding-bottom:2px;">Date:</td><td>${esc(doc.date)}</td></tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+
+  <!-- Parties -->
+  <table style="width:100%;border-collapse:collapse;margin-bottom:6px;">
+    <tr>
+      ${partyBox('SHIPPER / EXPORTER 出口商',sel.name,sel.addr,sel.contact)}
+      <td style="width:4px;"></td>
+      ${partyBox('CONSIGNEE 受貨方',con.name,con.addr,con.contact)}
+    </tr>
+  </table>
+  <table style="width:100%;border-collapse:collapse;margin-bottom:8px;">
+    <tr>
+      ${partyBox('BUYER 買方',buy.name,buy.addr,buy.contact)}
+      <td style="width:4px;"></td>
+      ${partyBox('NOTIFY PARTY 通知方',nfy.name,nfy.addr,'')}
+    </tr>
+  </table>
+
+  ${(({row1,row2})=>shipRow(row1)+shipRow(row2))(trShipRows(tr,doc,false))}
+
+  <!-- Packing Table -->
+  <table style="width:100%;border-collapse:collapse;margin-bottom:6px;">
+    <thead>
+      <tr style="border-top:2px solid #111;border-bottom:2px solid #111;">
+        <th style="padding:6px 4px;text-align:center;width:4%;">No.</th>
+        <th style="padding:6px 4px;text-align:left;width:30%;">Description 品名</th>
+        <th style="padding:6px 4px;text-align:center;width:10%;">HS Code</th>
+        <th style="padding:6px 4px;text-align:right;width:7%;">Qty</th>
+        <th style="padding:6px 4px;text-align:center;width:6%;">Unit</th>
+        <th style="padding:6px 4px;text-align:right;width:8%;">Cartons</th>
+        <th style="padding:6px 4px;text-align:right;width:9%;">G.W.(kg)</th>
+        <th style="padding:6px 4px;text-align:right;width:9%;">N.W.(kg)</th>
+        <th style="padding:6px 4px;text-align:center;width:12%;">Meas.(cm)<br>L×W×H</th>
+        <th style="padding:6px 4px;text-align:right;width:8%;">CBM</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${items.map((it,i)=>`<tr style="border-bottom:1px solid #ddd;${i%2?'background:#f8f8f8':''}">
+        <td style="padding:5px 4px;text-align:center;color:#666;">${i+1}</td>
+        <td style="padding:5px 4px;">${nl2br(it.desc)}</td>
+        <td style="padding:5px 4px;text-align:center;">${esc(it.hs)||''}</td>
+        <td style="padding:5px 4px;text-align:right;">${(+it.qty||0).toLocaleString()}</td>
+        <td style="padding:5px 4px;text-align:center;">${esc(it.unit)}</td>
+        <td style="padding:5px 4px;text-align:right;">${(+it.ctns||0).toLocaleString()}</td>
+        <td style="padding:5px 4px;text-align:right;">${(+it.gw||0).toFixed(3)}</td>
+        <td style="padding:5px 4px;text-align:right;">${(+it.nw||0).toFixed(3)}</td>
+        <td style="padding:5px 4px;text-align:center;">${it.l?`${it.l}×${it.w}×${it.h}`:'-'}</td>
+        <td style="padding:5px 4px;text-align:right;">${(+it.cbm||0).toFixed(4)}</td>
+      </tr>`).join('')}
+    </tbody>
+    <tfoot>
+      <tr style="border-top:2px solid #111;border-bottom:2px solid #111;font-weight:bold;">
+        <td colspan="5" style="padding:7px 4px;">TOTAL</td>
+        <td style="padding:7px 4px;text-align:right;">${totals.ctns.toLocaleString()} Ctns</td>
+        <td style="padding:7px 4px;text-align:right;">${totals.gw.toFixed(3)}</td>
+        <td style="padding:7px 4px;text-align:right;">${totals.nw.toFixed(3)}</td>
+        <td></td>
+        <td style="padding:7px 4px;text-align:right;">${totals.cbm.toFixed(4)}</td>
+      </tr>
+    </tfoot>
+  </table>
+
+  ${doc.marks?`<div style="margin-bottom:6px;font-size:10.5px;"><strong>Marks &amp; Numbers / 嘜頭:</strong><div style="white-space:pre-line;margin-top:2px;">${esc(doc.marks)}</div></div>`:''}
+  ${doc.remarks?`<div style="margin-bottom:6px;font-size:10.5px;"><strong>Remarks / 備註:</strong> ${nl2br(doc.remarks)}</div>`:''}
+
+  <!-- Signature -->
+  <div style="display:flex;justify-content:space-between;margin-top:16px;">
+    <div style="width:45%;border-top:1px solid #333;padding-top:5px;">
+      <div style="font-size:10px;color:#555;">For and on behalf of</div>
+      <div style="font-weight:bold;">${esc(co.name)}</div>
+    </div>
+    <div style="width:45%;text-align:right;border-top:1px solid #333;padding-top:5px;">
+      <div style="font-size:10px;color:#555;">Authorized Signature &amp; Company Stamp</div>
+      <div style="margin-top:22px;font-size:10px;">Date: ${esc(doc.date)}</div>
+    </div>
+  </div>
+</div>`;
+}
+
+// ── html → PDF (multi-page) ─────────────────────────────
+async function renderHtmlToPdfPages(htmlStr, pdf, isFirst) {
+  const container = document.getElementById('pdfOutput');
+  container.innerHTML = htmlStr;
+  container.style.visibility = 'visible';
+  await new Promise(r => setTimeout(r, 250));
+
+  const el = container.firstElementChild;
+  const canvas = await html2canvas(el, {
+    scale: 2, useCORS: true, allowTaint: true,
+    logging: false, backgroundColor: '#ffffff',
+    width: 794, windowWidth: 834,
+  });
+  container.style.visibility = 'hidden';
+  container.innerHTML = '';
+
+  const pdfW = 210, pdfH = 297;
+  const ratio = canvas.width / pdfW;
+  const pageHpx = pdfH * ratio;
+  let srcY = 0;
+  let firstPage = true;
+
+  while (srcY < canvas.height) {
+    if (!isFirst || !firstPage) pdf.addPage();
+    firstPage = false; isFirst = false;
+
+    const sliceH = Math.min(pageHpx, canvas.height - srcY);
+    const pg = document.createElement('canvas');
+    pg.width = canvas.width; pg.height = pageHpx;
+    const ctx = pg.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0,0,pg.width,pg.height);
+    ctx.drawImage(canvas, 0, srcY, canvas.width, sliceH, 0, 0, canvas.width, sliceH);
+    pdf.addImage(pg.toDataURL('image/jpeg',0.92), 'JPEG', 0, 0, pdfW, pdfH);
+    srcY += pageHpx;
+  }
+}
+
+function setBtnLoading(btn, on) {
+  if (!btn) return;
+  if (on) { btn.disabled=true; btn._orig=btn.innerHTML; btn.innerHTML='<span class="spinner-border spinner-border-sm me-2"></span>產生中…'; }
+  else { btn.disabled=false; btn.innerHTML=btn._orig||btn.innerHTML; }
+}
+
+async function exportInvoicePDF(btn) {
+  const d = getData();
+  if (!d.doc.no) { alert('請填寫 Invoice No.'); return; }
+  setBtnLoading(btn, true);
+  try {
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ orientation:'portrait', unit:'mm', format:'a4' });
+    await renderHtmlToPdfPages(buildInvoiceHTML(d), pdf, true);
+    pdf.save(`Invoice_${d.doc.no}.pdf`);
+  } finally { setBtnLoading(btn, false); }
+}
+
+async function exportPackingPDF(btn) {
+  const d = getData();
+  if (!d.doc.no) { alert('請填寫 Invoice No.'); return; }
+  setBtnLoading(btn, true);
+  try {
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ orientation:'portrait', unit:'mm', format:'a4' });
+    await renderHtmlToPdfPages(buildPackingHTML(d), pdf, true);
+    pdf.save(`PackingList_${d.doc.no}.pdf`);
+  } finally { setBtnLoading(btn, false); }
+}
+
+async function exportBothPDF(btn) {
+  const d = getData();
+  if (!d.doc.no) { alert('請填寫 Invoice No.'); return; }
+  setBtnLoading(btn, true);
+  try {
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ orientation:'portrait', unit:'mm', format:'a4' });
+    await renderHtmlToPdfPages(buildInvoiceHTML(d), pdf, true);
+    await renderHtmlToPdfPages(buildPackingHTML(d), pdf, false);
+    pdf.save(`Documents_${d.doc.no}.pdf`);
+  } finally { setBtnLoading(btn, false); }
+}
+
+// ── Excel ───────────────────────────────────────────────
+function exportExcel() {
+  const d = getData();
+  if (!d.doc.no) { alert('請填寫 Invoice No.'); return; }
+  const wb = XLSX.utils.book_new();
+
+  const invData = [
+    ['COMMERCIAL INVOICE','','','','','',''],
+    [''],
+    ['Seller:',d.sel.name,'','Invoice No.:',d.doc.no,'',''],
+    ['Address:',d.sel.addr,'','Date:',d.doc.date,'',''],
+    ['Contact:',d.sel.contact,'','Currency:',d.doc.cur,'',''],
+    ['','','','Incoterms:',d.doc.inco,'',''],
+    ['Buyer:',d.buy.name,'','Payment:',d.doc.payment,'',''],
+    ['Address:',d.buy.addr,'','Origin:',d.doc.origin,'',''],
+    ['Contact:',d.buy.contact,'','','','',''],
+    ['POL:',d.tr.pol,'','POD:',d.tr.pod,'',''],
+    ['Vessel:',d.tr.vessel,'','B/L No.:',d.tr.bl,'',''],
+    ['Container:',d.tr.ctn,'','Seal:',d.tr.seal,'',''],
+    [''],
+    ['No.','Description','HS Code','Qty','Unit',`Unit Price (${d.doc.cur})`,`Amount (${d.doc.cur})`],
+    ...d.items.map((it,i)=>[i+1,it.desc,it.hs,+it.qty,it.unit,+it.price,+it.amount]),
+    ['','','','','','Sub-Total:',+d.totals.sub],
+    ...(d.totals.freight?[['','','','','','Freight:',+d.totals.freight]]:[]),
+    ...(d.totals.ins?[['','','','','','Insurance:',+d.totals.ins]]:[]),
+    ['','','','','','TOTAL:',+d.totals.grand],
+    [''],
+    [`SAY: ${d.doc.cur} ${num2words(d.totals.grand)}`],
+    ['Marks & Numbers:', d.doc.marks],
+    ['Remarks:', d.doc.remarks],
+    ['Bank:', d.co.bank],
+  ];
+  const wsI = XLSX.utils.aoa_to_sheet(invData);
+  wsI['!cols']=[20,32,14,8,8,18,18].map(w=>({wch:w}));
+  XLSX.utils.book_append_sheet(wb, wsI, 'Invoice');
+
+  const pkData = [
+    ['PACKING LIST','','','','','','','','',''],
+    [''],
+    ['Invoice No.:',d.doc.no,'','Date:',d.doc.date,'','','','',''],
+    ['Shipper:',d.sel.name,'','Consignee:',d.con.name,'','','','',''],
+    ['POL:',d.tr.pol,'','POD:',d.tr.pod,'','','','',''],
+    ['Vessel:',d.tr.vessel,'','Container:',d.tr.ctn,'','','','',''],
+    [''],
+    ['No.','Description','HS Code','Qty','Unit','Cartons','G.W.(kg)','N.W.(kg)','Meas.(L×W×H cm)','CBM'],
+    ...d.items.map((it,i)=>[
+      i+1,it.desc,it.hs,+it.qty,it.unit,
+      +it.ctns,+it.gw,+it.nw,
+      it.l?`${it.l}×${it.w}×${it.h}`:'',+it.cbm
+    ]),
+    ['','','','','',
+      `Total: ${d.totals.ctns} Ctns`,
+      `G.W.: ${d.totals.gw.toFixed(3)} kg`,
+      `N.W.: ${d.totals.nw.toFixed(3)} kg`,'',
+      `CBM: ${d.totals.cbm.toFixed(4)}`
+    ],
+    ['Marks & Numbers:', d.doc.marks],
+    ['Remarks:', d.doc.remarks],
+  ];
+  const wsP = XLSX.utils.aoa_to_sheet(pkData);
+  wsP['!cols']=[8,32,14,8,8,12,12,12,18,12].map(w=>({wch:w}));
+  XLSX.utils.book_append_sheet(wb, wsP, 'Packing List');
+
+  XLSX.writeFile(wb, `Documents_${d.doc.no}.xlsx`);
+}
+
+// ── Save / Load ─────────────────────────────────────────
+function saveData(e) {
+  const btn = e?.target;
+  try {
+    const snap = {
+      fields: ['co_name','co_addr','co_tel','co_email','co_taxid','co_bank',
+        'doc_no','doc_date','doc_cur','doc_payment','doc_inco','doc_origin','doc_marks','doc_remarks',
+        'sel_name','sel_addr','sel_contact','buy_name','buy_addr','buy_contact',
+        'con_name','con_addr','con_contact','nfy_name','nfy_addr',
+        'tr_pol','tr_pod','tr_dest','tr_vessel','tr_bl','tr_ctn','tr_seal','tr_etd','tr_eta','tr_courier',
+        'freight','insurance'].reduce((o,id)=>{o[id]=v(id)||document.getElementById(id)?.value||'';return o;},{}),
+      checks: {con_same:document.getElementById('con_same').checked, nfy_same:document.getElementById('nfy_same').checked,
+               tr_mode: document.querySelector('input[name="trMode"]:checked')?.value||'sea'},
+      logoDataUrl, items, uid
+    };
+    localStorage.setItem('invApp2', JSON.stringify(snap));
+    if (btn) {
+      btn.disabled=true; btn._orig=btn.innerHTML; btn.innerHTML='<i class="fa fa-check me-1"></i>已儲存';
+      setTimeout(()=>{btn.disabled=false;btn.innerHTML=btn._orig;},1500);
+    }
+  } catch(ex) { alert('儲存失敗: '+ex.message); }
+}
+
+function loadFromLocal() {
+  try {
+    const raw = localStorage.getItem('invApp2'); if (!raw) return;
+    const s = JSON.parse(raw); if (!s) return;
+    Object.entries(s.fields||{}).forEach(([id,val])=>g(id,val));
+    if (s.checks) {
+      document.getElementById('con_same').checked = s.checks.con_same;
+      document.getElementById('nfy_same').checked = s.checks.nfy_same;
+      toggleConsignee(); toggleNotify();
+      if (s.checks.tr_mode) {
+        const r = document.querySelector(`input[name="trMode"][value="${s.checks.tr_mode}"]`);
+        if (r) { r.checked = true; setTrMode(s.checks.tr_mode); }
+      }
+    }
+    if (s.logoDataUrl) {
+      logoDataUrl = s.logoDataUrl;
+      document.getElementById('logoImg').src = logoDataUrl;
+      document.getElementById('logoWrap').classList.remove('d-none');
+      document.getElementById('rmLogoBtn').classList.remove('d-none');
+    }
+    if (s.items?.length) { items=s.items; uid=s.uid||items.length+1; renderItems(); calcTotals(); }
+  } catch(ex) { console.warn('load error',ex); }
+}
+
+function newDoc() {
+  if (!confirm('清除所有資料，建立新文件？')) return;
+  localStorage.removeItem('invApp2'); location.reload();
+}
+
+// ── Contact Database ────────────────────────────────────
+let contacts = [];
+let pickerTarget = null; // 'sel'|'buy'|'con'|'nfy'|null(manage)
+
+function loadContactsDB() {
+  try { contacts = JSON.parse(localStorage.getItem('invApp_contacts') || '[]'); }
+  catch(_) { contacts = []; }
+}
+function saveContactsDB() {
+  localStorage.setItem('invApp_contacts', JSON.stringify(contacts));
+}
+loadContactsDB();
+
+// Open in PICKER mode (to fill a party field)
+function openPicker(target) {
+  pickerTarget = target;
+  document.getElementById('ctModalTitle').textContent = '選擇聯絡人';
+  document.getElementById('ctModalBody').className = 'modal-body ct-pick';
+  document.getElementById('ctSearch').value = '';
+  renderContacts();
+  new bootstrap.Modal(document.getElementById('ctModal')).show();
+}
+
+// Open in MANAGE mode (from navbar)
+function openAddressBook() {
+  pickerTarget = null;
+  document.getElementById('ctModalTitle').textContent = '通訊錄管理';
+  document.getElementById('ctModalBody').className = 'modal-body ct-mgr';
+  document.getElementById('ctSearch').value = '';
+  renderContacts();
+  new bootstrap.Modal(document.getElementById('ctModal')).show();
+}
+
+// Render the contact list inside the modal
+function renderContacts() {
+  const q = (document.getElementById('ctSearch')?.value || '').toLowerCase();
+  const filtered = contacts
+    .filter(c => c.name.toLowerCase().includes(q) ||
+                 (c.addr||'').toLowerCase().includes(q) ||
+                 (c.contact||'').toLowerCase().includes(q) ||
+                 (c.note||'').toLowerCase().includes(q))
+    .sort((a,b) => a.name.localeCompare(b.name, 'zh-TW'));
+  const list = document.getElementById('ctList');
+  if (!filtered.length) {
+    const msg = q ? '找不到符合的聯絡人' : '尚無聯絡人，請點「新增聯絡人」';
+    list.innerHTML = `<div class="text-center text-muted py-5"><i class="fa fa-address-book fa-3x mb-3 d-block opacity-25"></i>${esc(msg)}</div>`;
+    return;
+  }
+  list.innerHTML = filtered.map(c => {
+    const clickAttr = pickerTarget ? `onclick="selectContact('${c.id}')"` : '';
+    const hoverNote = pickerTarget ? 'title="點擊選取此聯絡人"' : '';
+    return `<div class="border ct-card p-3 mb-2 d-flex align-items-start gap-2" ${clickAttr} ${hoverNote}>
+      <div class="flex-grow-1" style="min-width:0">
+        <div class="fw-bold">${esc(c.name)}</div>
+        ${c.note ? `<span class="badge bg-secondary me-1" style="font-size:10px">${esc(c.note)}</span>` : ''}
+        ${c.addr ? `<div class="text-muted small mt-1">${esc(c.addr.replace(/\n/g,', '))}</div>` : ''}
+        ${c.contact ? `<div class="small text-secondary mt-1"><i class="fa fa-phone me-1" style="font-size:10px"></i>${esc(c.contact)}</div>` : ''}
+        <div style="font-size:10px;color:#bbb;margin-top:3px">更新: ${c.updatedAt||'-'}</div>
+      </div>
+      <div class="d-flex flex-column gap-1 flex-shrink-0">
+        ${pickerTarget ? `<button class="btn btn-primary btn-sm py-0 px-2" onclick="event.stopPropagation();selectContact('${c.id}')" title="選取"><i class="fa fa-check"></i></button>` : ''}
+        <button class="btn btn-outline-primary btn-sm py-0 px-2" onclick="event.stopPropagation();openEditContact('${c.id}')" title="編輯"><i class="fa fa-pen"></i></button>
+        <button class="btn btn-outline-danger btn-sm py-0 px-2" onclick="event.stopPropagation();deleteContact('${c.id}')" title="刪除"><i class="fa fa-trash"></i></button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// Select a contact → fill party fields
+function selectContact(id) {
+  if (!pickerTarget) return;
+  const c = contacts.find(x => x.id === id);
+  if (!c) return;
+  g(pickerTarget+'_name', c.name);
+  g(pickerTarget+'_addr', c.addr);
+  if (pickerTarget !== 'nfy') g(pickerTarget+'_contact', c.contact);
+  bootstrap.Modal.getInstance(document.getElementById('ctModal')).hide();
+}
+
+// Save current party fields → contacts DB
+function savePartyToDB(target, e) {
+  const btn = e?.currentTarget;
+  const name = (document.getElementById(target+'_name')?.value||'').trim();
+  if (!name) { alert('請先填寫公司名稱'); return; }
+  const addr    = (document.getElementById(target+'_addr')?.value||'').trim();
+  const contact = target !== 'nfy' ? (document.getElementById(target+'_contact')?.value||'').trim() : '';
+  const existing = contacts.find(c => c.name.toLowerCase() === name.toLowerCase());
+  if (existing) {
+    if (!confirm(`「${name}」已在通訊錄，要更新資料嗎？`)) return;
+    existing.addr = addr; existing.contact = contact; existing.updatedAt = today();
+  } else {
+    contacts.push({ id: Date.now().toString(), name, addr, contact, note:'', updatedAt: today() });
+  }
+  saveContactsDB();
+  if (btn) {
+    btn.disabled = true; btn._orig = btn.innerHTML;
+    btn.innerHTML = '<i class="fa fa-check"></i>';
+    btn.classList.add('btn-success'); btn.classList.remove('btn-outline-primary');
+    setTimeout(() => {
+      btn.disabled = false; btn.innerHTML = btn._orig;
+      btn.classList.remove('btn-success'); btn.classList.add('btn-outline-primary');
+    }, 1500);
+  }
+}
+
+// Open "Add new" form
+function openAddContact() {
+  document.getElementById('ct_id').value = '';
+  document.getElementById('ct_name').value = '';
+  document.getElementById('ct_addr').value = '';
+  document.getElementById('ct_contact').value = '';
+  document.getElementById('ct_note').value = '';
+  document.getElementById('ctEditTitle').innerHTML = '<i class="fa fa-user-plus me-2"></i>新增聯絡人';
+  new bootstrap.Modal(document.getElementById('ctEditModal')).show();
+}
+
+// Open "Edit" form
+function openEditContact(id) {
+  const c = contacts.find(x => x.id === id);
+  if (!c) return;
+  document.getElementById('ct_id').value = c.id;
+  document.getElementById('ct_name').value = c.name||'';
+  document.getElementById('ct_addr').value = c.addr||'';
+  document.getElementById('ct_contact').value = c.contact||'';
+  document.getElementById('ct_note').value = c.note||'';
+  document.getElementById('ctEditTitle').innerHTML = '<i class="fa fa-pen me-2"></i>編輯聯絡人';
+  new bootstrap.Modal(document.getElementById('ctEditModal')).show();
+}
+
+// Save from edit modal
+function saveContactEdit() {
+  const name = document.getElementById('ct_name').value.trim();
+  if (!name) { alert('請填寫公司名稱'); return; }
+  const id = document.getElementById('ct_id').value;
+  const data = {
+    name,
+    addr:    document.getElementById('ct_addr').value.trim(),
+    contact: document.getElementById('ct_contact').value.trim(),
+    note:    document.getElementById('ct_note').value.trim(),
+    updatedAt: today()
+  };
+  if (id) {
+    const c = contacts.find(x => x.id === id);
+    if (c) Object.assign(c, data);
+  } else {
+    contacts.push({ id: Date.now().toString(), ...data });
+  }
+  saveContactsDB();
+  bootstrap.Modal.getInstance(document.getElementById('ctEditModal')).hide();
+  renderContacts(); // refresh picker list
+}
+
+// Delete contact
+function deleteContact(id) {
+  const c = contacts.find(x => x.id === id);
+  if (!c || !confirm(`確定刪除「${c.name}」？`)) return;
+  contacts = contacts.filter(x => x.id !== id);
+  saveContactsDB();
+  renderContacts();
+}
+</script>
+</body>
+</html>
